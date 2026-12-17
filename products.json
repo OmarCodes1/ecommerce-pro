@@ -1,0 +1,84 @@
+
+[
+    {
+        "id": 1,
+        "name": "ساعة كلاسيكية فاخرة",
+        "category": "إكسسوارات",
+        "price": 1250,
+        "oldPrice": 1500,
+        "image": "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=900",
+        "description": "ساعة أنيقة بتصميم عصري."
+    },
+    {
+        "id": 2,
+        "name": "حقيبة جلدية",
+        "category": "حقائب",
+        "price": 890,
+        "oldPrice": 1100,
+        "image": "https://images.unsplash.com/photo-1548036328-c9fa89d128fa?w=900",
+        "description": "حقيبة عملية وأنيقة."
+    },
+    {
+        "id": 3,
+        "name": "سماعة لاسلكية",
+        "category": "إلكترونيات",
+        "price": 1750,
+        "oldPrice": 1990,
+        "image": "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=900",
+        "description": "تجربة صوت مميزة."
+    },
+    {
+        "id": 4,
+        "name": "نظارة شمسية",
+        "category": "إكسسوارات",
+        "price": 650,
+        "oldPrice": 0,
+        "image": "https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=900",
+        "description": "تصميم عصري لإطلالة أنيقة."
+    },
+    {
+        "id": 5,
+        "name": "حذاء رياضي",
+        "category": "أزياء",
+        "price": 1450,
+        "oldPrice": 1650,
+        "image": "https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=900",
+        "description": "راحة وأناقة في كل خطوة."
+    },
+    {
+        "id": 6,
+        "name": "زجاجة حرارية",
+        "category": "منزل",
+        "price": 420,
+        "oldPrice": 0,
+        "image": "https://images.unsplash.com/photo-1602143407151-7111542de6e8?w=900",
+        "description": "زجاجة عملية للاستخدام اليومي."
+    },
+    {
+        "id": 7,
+        "name": "حقيبة ظهر",
+        "category": "حقائب",
+        "price": 1050,
+        "oldPrice": 1250,
+        "image": "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=900",
+        "description": "حقيبة متعددة الاستخدامات."
+    },
+    {
+        "id": 8,
+        "name": "ساعة رياضية",
+        "category": "إلكترونيات",
+        "price": 2200,
+        "oldPrice": 2500,
+        "image": "https://images.unsplash.com/photo-1524805444758-089113d48a6d?w=900",
+        "description": "تصميم رياضي أنيق."
+    },
+    {
+        "id": 9,
+        "name": "حذاء كلاسيكي",
+        "category": "أزياء",
+        "price": 1800,
+        "oldPrice": 0,
+        "image": "https://images.unsplash.com/photo-1614252235316-8c857d38b5f4?w=900",
+        "description": "أناقة مناسبة للمناسبات."
+    }
+]
