@@ -16,194 +16,90 @@
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
     <link rel="stylesheet" href="style.css">
+
+    <style>
+        .admin-panel {
+            max-width: 900px;
+            margin: 40px auto;
+            padding: 25px;
+            background: #101c32;
+            color: #fff;
+            border: 1px solid #c5a45b;
+            border-radius: 15px;
+        }
+
+        .admin-panel h2,
+        .admin-panel h3 {
+            color: #d6b66c;
+        }
+
+        .admin-panel input,
+        .admin-panel textarea {
+            display: block;
+            width: 100%;
+            margin: 10px 0;
+            padding: 12px;
+            border: 1px solid #c5a45b;
+            border-radius: 7px;
+            box-sizing: border-box;
+            font-family: inherit;
+        }
+
+        .admin-panel button {
+            padding: 10px 18px;
+            margin: 5px;
+            border: 0;
+            border-radius: 6px;
+            cursor: pointer;
+            font-family: inherit;
+        }
+
+        #saveProduct {
+            background: #c5a45b;
+            color: #101c32;
+        }
+
+        #cancelEdit {
+            background: #ddd;
+            color: #222;
+        }
+
+        .admin-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            padding: 12px;
+            margin: 10px 0;
+            background: #1b2a43;
+            border-radius: 8px;
+        }
+
+        .admin-item button {
+            background: #a83232;
+            color: white;
+        }
+
+        .admin-item .edit-btn {
+            background: #c5a45b;
+            color: #101c32;
+        }
+
+        .admin-empty {
+            padding: 15px;
+            color: #ccc;
+        }
+
+        .admin-item-info {
+            flex: 1;
+            min-width: 150px;
+        }
+    </style>
+
+    <script src="script.js" defer></script>
 </head>
 
-<!-- إدارة المنتجات -->
-<section class="admin-panel" id="adminPanel" dir="rtl">
-  <h2>إدارة المنتجات</h2>
-
-  <form id="productForm">
-    <input type="hidden" id="editId">
-
-    <input id="productName" placeholder="اسم المنتج" required>
-    <input id="productPrice" type="number" placeholder="السعر" min="0" required>
-    <input id="productCategory" placeholder="التصنيف" required>
-    <input id="productImage" type="url" placeholder="رابط صورة المنتج">
-    <textarea id="productDescription" placeholder="وصف المنتج"></textarea>
-
-    <button type="submit" id="saveProduct">إضافة المنتج</button>
-    <button type="button" id="cancelEdit">إلغاء</button>
-  </form>
-
-  <h3>المنتجات الحالية</h3>
-  <div id="adminProducts"></div>
-</section>
-
-<style>
-.admin-panel {
-  max-width: 900px;
-  margin: 40px auto;
-  padding: 25px;
-  background: #101c32;
-  color: #fff;
-  border: 1px solid #c5a45b;
-  border-radius: 15px;
-}
-.admin-panel h2,
-.admin-panel h3 {
-  color: #d6b66c;
-}
-.admin-panel input,
-.admin-panel textarea {
-  display: block;
-  width: 100%;
-  margin: 10px 0;
-  padding: 12px;
-  border: 1px solid #c5a45b;
-  border-radius: 7px;
-  box-sizing: border-box;
-}
-.admin-panel button {
-  padding: 10px 18px;
-  margin: 5px;
-  border: 0;
-  border-radius: 6px;
-  cursor: pointer;
-}
-#saveProduct {
-  background: #c5a45b;
-  color: #101c32;
-}
-.admin-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  padding: 12px;
-  margin: 10px 0;
-  background: #1b2a43;
-  border-radius: 8px;
-}
-.admin-item button {
-  background: #a83232;
-  color: white;
-}
-.admin-item .edit-btn {
-  background: #c5a45b;
-  color: #101c32;
-}
-</style>
-
-<script>
-const STORAGE_KEY = "omar_website_products";
-
-let products = JSON.parse(
-  localStorage.getItem(STORAGE_KEY) || "null"
-) || [...PRODUCTS];
-
-function saveProducts() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(products));
-  renderProducts();
-  renderAdminProducts();
-}
-
-function renderAdminProducts() {
-  const container = document.getElementById("adminProducts");
-
-  container.innerHTML = products.map(product => `
-    <div class="admin-item">
-      <span>
-        ${escapeHTML(product.name)}
-        — ${Number(product.price).toLocaleString("ar-EG")} جنيه
-      </span>
-      <div>
-        <button class="edit-btn"
-          onclick="editProduct('${product.id}')">تعديل</button>
-        <button onclick="deleteProduct('${product.id}')">مسح</button>
-      </div>
-    </div>
-  `).join("");
-}
-
-function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>"']/g, char => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;"
-  })[char]);
-}
-
-document.getElementById("productForm")
-.addEventListener("submit", function(event) {
-  event.preventDefault();
-
-  const editId = document.getElementById("editId").value;
-
-  const product = {
-    id: editId || String(Date.now()),
-    name: document.getElementById("productName").value.trim(),
-    price: Number(document.getElementById("productPrice").value),
-    category: document.getElementById("productCategory").value.trim(),
-    image: document.getElementById("productImage").value.trim(),
-    description: document.getElementById("productDescription").value.trim()
-  };
-
-  if (!product.name || !product.category || product.price < 0) {
-    alert("راجع بيانات المنتج");
-    return;
-  }
-
-  if (editId) {
-    products = products.map(item =>
-      String(item.id) === editId ? product : item
-    );
-  } else {
-    products.push(product);
-  }
-
-  saveProducts();
-  this.reset();
-  document.getElementById("editId").value = "";
-  document.getElementById("saveProduct").textContent = "إضافة المنتج";
-});
-
-function editProduct(id) {
-  const product = products.find(item => String(item.id) === String(id));
-  if (!product) return;
-
-  document.getElementById("editId").value = product.id;
-  document.getElementById("productName").value = product.name;
-  document.getElementById("productPrice").value = product.price;
-  document.getElementById("productCategory").value = product.category;
-  document.getElementById("productImage").value = product.image || "";
-  document.getElementById("productDescription").value =
-    product.description || "";
-
-  document.getElementById("saveProduct").textContent = "حفظ التعديلات";
-  document.getElementById("productForm").scrollIntoView({
-    behavior: "smooth"
-  });
-}
-
-function deleteProduct(id) {
-  if (!confirm("هل أنت متأكد من حذف هذا المنتج؟")) return;
-
-  products = products.filter(item => String(item.id) !== String(id));
-  saveProducts();
-}
-
-document.getElementById("cancelEdit").addEventListener("click", () => {
-  document.getElementById("productForm").reset();
-  document.getElementById("editId").value = "";
-  document.getElementById("saveProduct").textContent = "إضافة المنتج";
-});
-
-renderAdminProducts();
-renderProducts();
-</script>
-    
 <body>
 
 <header class="header">
@@ -231,9 +127,80 @@ renderProducts();
 
 <main>
 
+<!-- إدارة المنتجات -->
+
+<section class="admin-panel" id="adminPanel" dir="rtl">
+
+    <h2>إدارة المنتجات</h2>
+
+    <form id="productForm">
+
+        <input type="hidden" id="editId">
+
+        <input
+            id="productName"
+            type="text"
+            placeholder="اسم المنتج"
+            maxlength="150"
+            required
+        >
+
+        <input
+            id="productPrice"
+            type="number"
+            placeholder="السعر"
+            min="0"
+            step="0.01"
+            required
+        >
+
+        <input
+            id="productCategory"
+            type="text"
+            placeholder="التصنيف"
+            maxlength="100"
+            required
+        >
+
+        <input
+            id="productImage"
+            type="url"
+            placeholder="رابط صورة المنتج"
+        >
+
+        <textarea
+            id="productDescription"
+            placeholder="وصف المنتج"
+            maxlength="1000"
+        ></textarea>
+
+        <button type="submit" id="saveProduct">
+            إضافة المنتج
+        </button>
+
+        <button type="button" id="cancelEdit">
+            إلغاء
+        </button>
+
+    </form>
+
+    <h3>المنتجات الحالية</h3>
+
+    <div id="adminProducts">
+        <p class="admin-empty">جاري تحميل المنتجات...</p>
+    </div>
+
+</section>
+
+<!-- الصفحة الرئيسية -->
+
 <section class="hero" id="home">
+
     <div class="hero-content">
-        <span class="eyebrow">THE PREMIUM SHOPPING EXPERIENCE</span>
+
+        <span class="eyebrow">
+            THE PREMIUM SHOPPING EXPERIENCE
+        </span>
 
         <h1>
             اكتشف عالمًا<br>
@@ -249,9 +216,11 @@ renderProducts();
             اكتشف المنتجات
             <span>←</span>
         </a>
+
     </div>
 
     <div class="hero-visual">
+
         <div class="hero-decoration"></div>
 
         <div class="hero-panel">
@@ -259,10 +228,15 @@ renderProducts();
             <h2>Luxury<br>For Everyone</h2>
             <small>EST. 2026</small>
         </div>
+
     </div>
+
 </section>
 
+<!-- المميزات -->
+
 <section class="features">
+
     <article>
         <span>✦</span>
         <div>
@@ -286,25 +260,34 @@ renderProducts();
             <p>اهتمام مستمر</p>
         </div>
     </article>
+
 </section>
+
+<!-- المنتجات -->
 
 <section class="products-section" id="products">
 
     <div class="section-heading">
+
         <div>
             <span class="eyebrow">OUR COLLECTION</span>
             <h2>اكتشف منتجاتنا</h2>
         </div>
 
         <p>اختيارات مميزة تناسب أسلوب حياتك.</p>
+
     </div>
 
     <div class="search-box" id="search-box">
-        <input type="search" id="search-input"
-               placeholder="ابحث عن منتج...">
+        <input
+            type="search"
+            id="search-input"
+            placeholder="ابحث عن منتج..."
+        >
     </div>
 
     <div class="shop-toolbar">
+
         <div id="categories" class="categories"></div>
 
         <select id="sort-select" aria-label="ترتيب المنتجات">
@@ -313,6 +296,7 @@ renderProducts();
             <option value="high">السعر: الأعلى أولًا</option>
             <option value="name">الاسم: أبجديًا</option>
         </select>
+
     </div>
 
     <p id="products-count" class="products-count"></p>
@@ -327,27 +311,37 @@ renderProducts();
 
 </section>
 
+<!-- من نحن -->
+
 <section class="about" id="about">
+
     <span class="eyebrow">ABOUT OMAR WEBSITE</span>
+
     <h2>التسوق بطريقة مختلفة.</h2>
+
     <p>
         نؤمن أن تجربة التسوق المميزة تبدأ من اختيار المنتج
         المناسب، وتستمر حتى وصوله إليك.
     </p>
+
 </section>
 
 </main>
 
+<!-- الفوتر -->
+
 <footer class="footer">
+
     <a href="#home" class="logo">
         <span>OMAR</span>
         <small>WEBSITE</small>
     </a>
 
     <p>© 2026 OMAR WEBSITE. جميع الحقوق محفوظة.</p>
+
 </footer>
 
-<!-- Cart Drawer -->
+<!-- سلة المشتريات -->
 
 <div id="overlay" class="overlay hidden"></div>
 
@@ -361,6 +355,7 @@ renderProducts();
     <div id="cart-items" class="cart-items"></div>
 
     <div class="drawer-footer">
+
         <div class="total-row">
             <span>الإجمالي</span>
             <strong id="cart-total">0 ج.م</strong>
@@ -369,34 +364,57 @@ renderProducts();
         <button id="checkout-open" class="primary-button full-width">
             متابعة الطلب
         </button>
+
     </div>
 
 </aside>
 
-<!-- Checkout Modal -->
+<!-- إتمام الطلب -->
 
 <div id="checkout-modal" class="modal hidden">
+
     <form id="checkout-form" class="checkout-form">
 
-        <button type="button" id="checkout-close"
-                class="close-button">×</button>
+        <button
+            type="button"
+            id="checkout-close"
+            class="close-button"
+        >×</button>
 
         <h2>إتمام الطلب</h2>
 
         <label for="customer-name">الاسم بالكامل</label>
-        <input id="customer-name" name="name"
-               type="text" required maxlength="100">
+
+        <input
+            id="customer-name"
+            name="name"
+            type="text"
+            required
+            maxlength="100"
+        >
 
         <label for="customer-phone">رقم الهاتف</label>
-        <input id="customer-phone" name="phone"
-               type="tel" required maxlength="20"
-               placeholder="01xxxxxxxxx">
+
+        <input
+            id="customer-phone"
+            name="phone"
+            type="tel"
+            required
+            maxlength="20"
+            placeholder="01xxxxxxxxx"
+        >
 
         <label for="customer-address">العنوان بالتفصيل</label>
-        <textarea id="customer-address" name="address"
-                  required maxlength="500"></textarea>
+
+        <textarea
+            id="customer-address"
+            name="address"
+            required
+            maxlength="500"
+        ></textarea>
 
         <label for="payment-method">طريقة الدفع</label>
+
         <select id="payment-method" name="payment" required>
             <option value="cod">الدفع عند الاستلام</option>
             <option value="online">الدفع الإلكتروني</option>
@@ -411,11 +429,10 @@ renderProducts();
         </p>
 
     </form>
+
 </div>
 
 <div id="toast" class="toast" role="status"></div>
-
-<script src="script.js" defer></script>
 
 </body>
 </html>
