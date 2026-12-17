@@ -1,16 +1,20 @@
 
 "use strict";
 
-/* =================================
-   OMAR WEBSITE - STORE ENGINE
-================================= */
+/* =========================================
+   OMAR WEBSITE - UNIFIED STORE ENGINE
+========================================= */
 
 const CONFIG = {
     currency: "ج.م",
-    storageKey: "omar_website_cart_v1",
-    whatsapp: "",
+    productsKey: "omar_website_products",
+    cartKey: "omar_website_cart_v1",
     currencyLocale: "ar-EG"
 };
+
+/* =========================================
+   STATE
+========================================= */
 
 const state = {
     products: [],
@@ -26,25 +30,41 @@ const elements = {
     grid: $("#products-grid"),
     categories: $("#categories"),
     search: $("#search-input"),
+    searchBox: $("#search-box"),
+    searchToggle: $("#search-toggle"),
     sort: $("#sort-select"),
     count: $("#products-count"),
     empty: $("#empty-message"),
+
     cart: $("#cart-drawer"),
     overlay: $("#overlay"),
     cartItems: $("#cart-items"),
     cartCount: $("#cart-count"),
     total: $("#cart-total"),
+
     checkout: $("#checkout-modal"),
     checkoutForm: $("#checkout-form"),
-    toast: $("#toast")
+
+    toast: $("#toast"),
+
+    productForm: $("#productForm"),
+    editId: $("#editId"),
+    productName: $("#productName"),
+    productPrice: $("#productPrice"),
+    productCategory: $("#productCategory"),
+    productImage: $("#productImage"),
+    productDescription: $("#productDescription"),
+    saveProduct: $("#saveProduct"),
+    cancelEdit: $("#cancelEdit"),
+    adminProducts: $("#adminProducts")
 };
 
-/* =================================
+/* =========================================
    HELPERS
-================================= */
+========================================= */
 
 function escapeHTML(value) {
-    return String(value).replace(/[&<>"']/g, char => ({
+    return String(value ?? "").replace(/[&<>"']/g, char => ({
         "&": "&amp;",
         "<": "&lt;",
         ">": "&gt;",
@@ -54,94 +74,258 @@ function escapeHTML(value) {
 }
 
 function formatPrice(value) {
-    return new Intl.NumberFormat(CONFIG.currencyLocale).format(value)
-        + " " + CONFIG.currency;
+    return new Intl.NumberFormat(CONFIG.currencyLocale)
+        .format(Number(value) || 0) + " " + CONFIG.currency;
 }
+
+function createId() {
+    return "product-" +
+        Date.now().toString(36) + "-" +
+        Math.random().toString(36).slice(2, 9);
+}
+
+function safeImageUrl(value) {
+    if (!value) return "";
+
+    try {
+        const url = new URL(value, window.location.href);
+
+        if (
+            url.protocol !== "http:" &&
+            url.protocol !== "https:"
+        ) {
+            return "";
+        }
+
+        return url.href;
+    } catch {
+        return "";
+    }
+}
+
+function normalizeProduct(product, index = 0) {
+    if (!product || typeof product !== "object") {
+        return null;
+    }
+
+    const name = String(product.name ?? "").trim();
+    const category = String(product.category ?? "").trim();
+    const price = Number(product.price);
+
+    if (
+        !name ||
+        !category ||
+        !Number.isFinite(price) ||
+        price < 0
+    ) {
+        return null;
+    }
+
+    return {
+        id: String(product.id ?? `legacy-${index}`),
+        name,
+        price,
+        category,
+        image: safeImageUrl(product.image || ""),
+        description: String(product.description ?? ""),
+        oldPrice: Number.isFinite(Number(product.oldPrice))
+            ? Number(product.oldPrice)
+            : 0
+    };
+}
+
+/* =========================================
+   CART STORAGE
+========================================= */
 
 function loadCart() {
     try {
         const saved = JSON.parse(
-            localStorage.getItem(CONFIG.storageKey) || "[]"
+            localStorage.getItem(CONFIG.cartKey) || "[]"
         );
 
         if (!Array.isArray(saved)) return [];
 
-        return saved.filter(item =>
-            Number.isInteger(item.id) &&
-            Number.isInteger(item.quantity) &&
-            item.quantity > 0
-        );
-    } catch {
+        return saved
+            .map(item => ({
+                id: String(item.id),
+                quantity: Number(item.quantity)
+            }))
+            .filter(item =>
+                item.id &&
+                Number.isInteger(item.quantity) &&
+                item.quantity > 0
+            );
+
+    } catch (error) {
+        console.error("Cart loading error:", error);
         return [];
     }
 }
 
 function saveCart() {
-    localStorage.setItem(
-        CONFIG.storageKey,
-        JSON.stringify(state.cart)
-    );
-}
-
-/* =================================
-   LOAD PRODUCTS
-================================= */
-
-async function loadProducts() {
     try {
-        const response = await fetch("./products.json");
-
-        if (!response.ok) {
-            throw new Error("Products loading error");
-        }
-
-        const data = await response.json();
-
-        if (!Array.isArray(data)) {
-            throw new Error("Invalid products format");
-        }
-
-        state.products = data.filter(product =>
-            Number.isInteger(product.id) &&
-            typeof product.name === "string" &&
-            typeof product.category === "string" &&
-            Number.isFinite(product.price) &&
-            product.price >= 0
+        localStorage.setItem(
+            CONFIG.cartKey,
+            JSON.stringify(state.cart)
         );
 
-        state.cart = state.cart.filter(item =>
-            state.products.some(product => product.id === item.id)
-        );
-
-        saveCart();
-
-        renderCategories();
-        renderProducts();
-        renderCart();
+        return true;
 
     } catch (error) {
-        console.error(error);
-
-        elements.grid.innerHTML =
-            "<p class='loading'>تعذر تحميل المنتجات. تأكد من تشغيل Live Server.</p>";
+        console.error("Cart saving error:", error);
+        showToast("تعذر حفظ السلة في المتصفح");
+        return false;
     }
 }
 
-/* =================================
+/* =========================================
+   PRODUCTS STORAGE
+========================================= */
+
+function saveProducts() {
+    try {
+        localStorage.setItem(
+            CONFIG.productsKey,
+            JSON.stringify(state.products)
+        );
+
+        renderAll();
+
+        return true;
+
+    } catch (error) {
+        console.error("Products saving error:", error);
+
+        showToast("تعذر حفظ المنتجات. تحقق من مساحة التخزين.");
+        return false;
+    }
+}
+
+/*
+   تحميل المنتجات:
+
+   1. localStorage هو المصدر الأساسي.
+   2. products.json يستخدم مرة واحدة عند عدم وجود
+      بيانات محفوظة.
+   3. بعد أول حفظ لن يتم استبدال المنتجات بتلك
+      الموجودة في products.json.
+*/
+
+async function loadProducts() {
+    try {
+        const saved = localStorage.getItem(CONFIG.productsKey);
+
+        if (saved !== null) {
+            const data = JSON.parse(saved);
+
+            if (!Array.isArray(data)) {
+                throw new Error("Invalid saved products");
+            }
+
+            state.products = data
+                .map((product, index) =>
+                    normalizeProduct(product, index)
+                )
+                .filter(Boolean);
+
+        } else {
+            let initialProducts = [];
+
+            try {
+                const response = await fetch("./products.json");
+
+                if (response.ok) {
+                    const data = await response.json();
+
+                    if (Array.isArray(data)) {
+                        initialProducts = data
+                            .map((product, index) =>
+                                normalizeProduct(product, index)
+                            )
+                            .filter(Boolean);
+                    }
+                }
+            } catch (error) {
+                console.warn(
+                    "Initial products file unavailable:",
+                    error
+                );
+            }
+
+            state.products = initialProducts;
+
+            // إنشاء مصدر البيانات الموحد لأول مرة.
+            try {
+                localStorage.setItem(
+                    CONFIG.productsKey,
+                    JSON.stringify(state.products)
+                );
+            } catch (error) {
+                console.error("Initial storage error:", error);
+            }
+        }
+
+        // توحيد أنواع المعرفات وحذف المنتجات
+        // غير الموجودة من السلة.
+        const validIds = new Set(
+            state.products.map(product => product.id)
+        );
+
+        state.cart = state.cart.filter(item =>
+            validIds.has(item.id)
+        );
+
+        saveCart();
+        renderAll();
+
+    } catch (error) {
+        console.error("Products loading error:", error);
+
+        state.products = [];
+
+        renderAll();
+
+        showToast("تعذر قراءة بيانات المنتجات المحفوظة");
+    }
+}
+
+/* =========================================
+   RENDER ALL
+========================================= */
+
+function renderAll() {
+    renderCategories();
+    renderProducts();
+    renderAdminProducts();
+    renderCart();
+}
+
+/* =========================================
    CATEGORIES
-================================= */
+========================================= */
 
 function renderCategories() {
     const categories = [
         "الكل",
-        ...new Set(state.products.map(p => p.category))
+        ...new Set(
+            state.products.map(product => product.category)
+        )
     ];
+
+    if (!categories.includes(state.category)) {
+        state.category = "الكل";
+    }
 
     elements.categories.innerHTML = categories.map(category => `
         <button
-            class="category-btn ${category === state.category ? "active" : ""}"
+            class="category-btn ${
+                category === state.category ? "active" : ""
+            }"
             data-category="${escapeHTML(category)}">
+
             ${escapeHTML(category)}
+
         </button>
     `).join("");
 }
@@ -157,27 +341,33 @@ elements.categories.addEventListener("click", event => {
     renderProducts();
 });
 
-/* =================================
-   PRODUCT FILTER & SORT
-================================= */
+/* =========================================
+   FILTER & SORT
+========================================= */
 
 function getFilteredProducts() {
     let result = state.products.filter(product => {
+
         const matchesCategory =
             state.category === "الكل" ||
             product.category === state.category;
 
         const term = state.search.toLowerCase();
 
+        const searchableText = `
+            ${product.name}
+            ${product.category}
+            ${product.description}
+        `.toLowerCase();
+
         const matchesSearch =
-            `${product.name} ${product.category} ${product.description || ""}`
-                .toLowerCase()
-                .includes(term);
+            searchableText.includes(term);
 
         return matchesCategory && matchesSearch;
     });
 
     switch (state.sort) {
+
         case "low":
             result.sort((a, b) => a.price - b.price);
             break;
@@ -196,9 +386,9 @@ function getFilteredProducts() {
     return result;
 }
 
-/* =================================
+/* =========================================
    RENDER PRODUCTS
-================================= */
+========================================= */
 
 function renderProducts() {
     const products = getFilteredProducts();
@@ -211,48 +401,66 @@ function renderProducts() {
         products.length !== 0
     );
 
-    elements.grid.innerHTML = products.map(product => `
-        <article class="product-card">
+    elements.grid.innerHTML = products.map(product => {
 
-            <div class="product-image">
-                <img
-                    src="${escapeHTML(product.image || "")}"
-                    alt="${escapeHTML(product.name)}"
-                    loading="lazy"
-                    onerror="this.src='https://placehold.co/600x500/f5f3ed/172235?text=OMAR+WEBSITE'">
-            </div>
+        const image = escapeHTML(
+            product.image ||
+            "https://placehold.co/600x500/f5f3ed/172235?text=OMAR+WEBSITE"
+        );
 
-            <div class="product-info">
+        const oldPrice = product.oldPrice > product.price
+            ? `<span class="old-price">
+                   ${formatPrice(product.oldPrice)}
+               </span>`
+            : "";
 
-                <span class="product-category">
-                    ${escapeHTML(product.category)}
-                </span>
+        return `
+            <article class="product-card">
 
-                <h3>${escapeHTML(product.name)}</h3>
+                <div class="product-image">
 
-                <p class="product-description">
-                    ${escapeHTML(product.description || "")}
-                </p>
-
-                <div class="product-bottom">
-
-                    <div class="product-price">
-                        ${formatPrice(product.price)}
-                        ${product.oldPrice > product.price
-                            ? `<span class="old-price">${formatPrice(product.oldPrice)}</span>`
-                            : ""}
-                    </div>
-
-                    <button class="add-btn" data-add="${product.id}">
-                        أضف للسلة
-                    </button>
+                    <img
+                        src="${image}"
+                        alt="${escapeHTML(product.name)}"
+                        loading="lazy"
+                        onerror="this.onerror=null;this.src='https://placehold.co/600x500/f5f3ed/172235?text=OMAR+WEBSITE'">
 
                 </div>
 
-            </div>
+                <div class="product-info">
 
-        </article>
-    `).join("");
+                    <span class="product-category">
+                        ${escapeHTML(product.category)}
+                    </span>
+
+                    <h3>${escapeHTML(product.name)}</h3>
+
+                    <p class="product-description">
+                        ${escapeHTML(product.description)}
+                    </p>
+
+                    <div class="product-bottom">
+
+                        <div class="product-price">
+                            ${formatPrice(product.price)}
+                            ${oldPrice}
+                        </div>
+
+                        <button
+                            class="add-btn"
+                            data-add="${escapeHTML(product.id)}">
+
+                            أضف للسلة
+
+                        </button>
+
+                    </div>
+
+                </div>
+
+            </article>
+        `;
+    }).join("");
 }
 
 elements.grid.addEventListener("click", event => {
@@ -260,29 +468,299 @@ elements.grid.addEventListener("click", event => {
 
     if (!button) return;
 
-    addToCart(Number(button.dataset.add));
+    addToCart(button.dataset.add);
 });
 
 elements.search.addEventListener("input", event => {
     state.search = event.target.value.trim();
+
     renderProducts();
 });
 
 elements.sort.addEventListener("change", event => {
     state.sort = event.target.value;
+
     renderProducts();
 });
 
-/* =================================
-   SHOPPING CART
-================================= */
+/* =========================================
+   SEARCH BUTTON
+========================================= */
 
-function addToCart(id) {
-    const product = state.products.find(p => p.id === id);
+elements.searchToggle.addEventListener("click", () => {
+    elements.search.focus();
+
+    elements.search.scrollIntoView({
+        behavior: "smooth",
+        block: "center"
+    });
+});
+
+/* =========================================
+   ADMIN - RENDER
+========================================= */
+
+function renderAdminProducts() {
+
+    if (!state.products.length) {
+        elements.adminProducts.innerHTML = `
+            <p class="admin-empty">
+                لا توجد منتجات حاليًا.
+                أضف أول منتج من النموذج أعلاه.
+            </p>
+        `;
+        return;
+    }
+
+    elements.adminProducts.innerHTML =
+        state.products.map(product => `
+            <div class="admin-item">
+
+                <div class="admin-item-info">
+
+                    <strong>
+                        ${escapeHTML(product.name)}
+                    </strong>
+
+                    <br>
+
+                    <small>
+                        ${escapeHTML(product.category)}
+                        — ${formatPrice(product.price)}
+                    </small>
+
+                </div>
+
+                <div>
+
+                    <button
+                        type="button"
+                        class="edit-btn"
+                        data-edit="${escapeHTML(product.id)}">
+
+                        تعديل
+
+                    </button>
+
+                    <button
+                        type="button"
+                        data-delete="${escapeHTML(product.id)}">
+
+                        حذف
+
+                    </button>
+
+                </div>
+
+            </div>
+        `).join("");
+}
+
+/* =========================================
+   ADMIN - ADD & EDIT
+========================================= */
+
+elements.productForm.addEventListener("submit", event => {
+    event.preventDefault();
+
+    const editId = elements.editId.value;
+
+    const name = elements.productName.value.trim();
+    const category = elements.productCategory.value.trim();
+    const price = Number(elements.productPrice.value);
+    const imageValue = elements.productImage.value.trim();
+    const description = elements.productDescription.value.trim();
+
+    if (
+        !name ||
+        !category ||
+        !Number.isFinite(price) ||
+        price < 0
+    ) {
+        showToast("يرجى مراجعة بيانات المنتج");
+        return;
+    }
+
+    const image = imageValue
+        ? safeImageUrl(imageValue)
+        : "";
+
+    if (imageValue && !image) {
+        showToast("رابط الصورة غير صالح");
+        return;
+    }
+
+    const existingProduct = editId
+        ? state.products.find(
+            product => product.id === editId
+        )
+        : null;
+
+    if (editId && !existingProduct) {
+        showToast("المنتج المطلوب تعديله غير موجود");
+        resetProductForm();
+        return;
+    }
+
+    const product = {
+        id: editId || createId(),
+        name,
+        price,
+        category,
+        image,
+        description,
+        oldPrice: existingProduct
+            ? existingProduct.oldPrice
+            : 0
+    };
+
+    if (editId) {
+
+        state.products = state.products.map(item =>
+            item.id === editId ? product : item
+        );
+
+    } else {
+
+        state.products.push(product);
+
+    }
+
+    if (!saveProducts()) return;
+
+    resetProductForm();
+
+    showToast(
+        editId
+            ? "تم تعديل المنتج بنجاح"
+            : "تمت إضافة المنتج بنجاح"
+    );
+
+    // الانتقال إلى المتجر لرؤية التحديث.
+    elements.grid.scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+    });
+});
+
+/* =========================================
+   ADMIN - EDIT PRODUCT
+========================================= */
+
+function editProduct(id) {
+    const product = state.products.find(
+        item => item.id === String(id)
+    );
 
     if (!product) return;
 
-    const existing = state.cart.find(item => item.id === id);
+    elements.editId.value = product.id;
+    elements.productName.value = product.name;
+    elements.productPrice.value = product.price;
+    elements.productCategory.value = product.category;
+    elements.productImage.value = product.image || "";
+    elements.productDescription.value =
+        product.description || "";
+
+    elements.saveProduct.textContent = "حفظ التعديلات";
+
+    elements.productForm.scrollIntoView({
+        behavior: "smooth",
+        block: "center"
+    });
+
+    elements.productName.focus();
+}
+
+/* =========================================
+   ADMIN - DELETE PRODUCT
+========================================= */
+
+function deleteProduct(id) {
+    id = String(id);
+
+    const product = state.products.find(
+        item => item.id === id
+    );
+
+    if (!product) return;
+
+    if (!confirm(
+        `هل أنت متأكد من حذف المنتج "${product.name}"؟`
+    )) {
+        return;
+    }
+
+    state.products = state.products.filter(
+        item => item.id !== id
+    );
+
+    // حذف المنتج من السلة أيضًا.
+    state.cart = state.cart.filter(
+        item => item.id !== id
+    );
+
+    if (elements.editId.value === id) {
+        resetProductForm();
+    }
+
+    saveProducts();
+    saveCart();
+
+    showToast("تم حذف المنتج بنجاح");
+}
+
+/* =========================================
+   ADMIN - BUTTON EVENTS
+========================================= */
+
+elements.adminProducts.addEventListener("click", event => {
+
+    const editButton = event.target.closest("[data-edit]");
+    const deleteButton = event.target.closest("[data-delete]");
+
+    if (editButton) {
+        editProduct(editButton.dataset.edit);
+    }
+
+    if (deleteButton) {
+        deleteProduct(deleteButton.dataset.delete);
+    }
+});
+
+/* =========================================
+   ADMIN - RESET FORM
+========================================= */
+
+function resetProductForm() {
+    elements.productForm.reset();
+
+    elements.editId.value = "";
+
+    elements.saveProduct.textContent = "إضافة المنتج";
+}
+
+elements.cancelEdit.addEventListener(
+    "click",
+    resetProductForm
+);
+
+/* =========================================
+   SHOPPING CART
+========================================= */
+
+function addToCart(id) {
+    id = String(id);
+
+    const product = state.products.find(
+        item => item.id === id
+    );
+
+    if (!product) return;
+
+    const existing = state.cart.find(
+        item => item.id === id
+    );
 
     if (existing) {
         existing.quantity++;
@@ -295,11 +773,16 @@ function addToCart(id) {
 
     saveCart();
     renderCart();
+
     showToast("تمت إضافة المنتج إلى السلة");
 }
 
 function changeQuantity(id, amount) {
-    const item = state.cart.find(p => p.id === id);
+    id = String(id);
+
+    const item = state.cart.find(
+        product => product.id === id
+    );
 
     if (!item) return;
 
@@ -315,22 +798,32 @@ function changeQuantity(id, amount) {
 }
 
 function removeFromCart(id) {
-    state.cart = state.cart.filter(item => item.id !== id);
+    id = String(id);
+
+    state.cart = state.cart.filter(
+        item => item.id !== id
+    );
 
     saveCart();
     renderCart();
 
-    showToast("تم حذف المنتج");
+    showToast("تم حذف المنتج من السلة");
 }
 
 function getCartProducts() {
     return state.cart.map(item => {
-        const product = state.products.find(p => p.id === item.id);
 
-        return product ? {
-            ...product,
-            quantity: item.quantity
-        } : null;
+        const product = state.products.find(
+            product => product.id === item.id
+        );
+
+        return product
+            ? {
+                ...product,
+                quantity: item.quantity
+            }
+            : null;
+
     }).filter(Boolean);
 }
 
@@ -342,7 +835,12 @@ function calculateTotal() {
     );
 }
 
+/* =========================================
+   RENDER CART
+========================================= */
+
 function renderCart() {
+
     const products = getCartProducts();
 
     const count = products.reduce(
@@ -354,197 +852,15 @@ function renderCart() {
 
     elements.cartItems.innerHTML = products.length
         ? products.map(product => `
+
             <div class="cart-item">
 
-                <img src="${escapeHTML(product.image || "")}"
-                     alt="${escapeHTML(product.name)}">
+                <img
+                    src="${escapeHTML(
+                        product.image ||
+                        "https://placehold.co/100x100"
+                    )}"
+                    alt="${escapeHTML(product.name)}"
+                    onerror="this.onerror=null;this.src='https://placehold.co/100x100'">
 
-                <div>
-                    <h4>${escapeHTML(product.name)}</h4>
-                    <p>${formatPrice(product.price)}</p>
-
-                    <div class="quantity-controls">
-                        <button data-change="${product.id}" data-amount="1">+</button>
-                        <span>${product.quantity}</span>
-                        <button data-change="${product.id}" data-amount="-1">−</button>
-                    </div>
-                </div>
-
-                <button class="remove-btn"
-                        data-remove="${product.id}">
-                    حذف
-                </button>
-
-            </div>
-        `).join("")
-        : "<p class='loading'>سلة المشتريات فارغة.</p>";
-
-    elements.total.textContent = formatPrice(calculateTotal());
-}
-
-elements.cartItems.addEventListener("click", event => {
-    const change = event.target.closest("[data-change]");
-    const remove = event.target.closest("[data-remove]");
-
-    if (change) {
-        changeQuantity(
-            Number(change.dataset.change),
-            Number(change.dataset.amount)
-        );
-    }
-
-    if (remove) {
-        removeFromCart(Number(remove.dataset.remove));
-    }
-});
-
-/* =================================
-   DRAWER
-================================= */
-
-function openCart() {
-    elements.cart.classList.add("open");
-    elements.overlay.classList.remove("hidden");
-
-    elements.cart.setAttribute("aria-hidden", "false");
-}
-
-function closeCart() {
-    elements.cart.classList.remove("open");
-    elements.overlay.classList.add("hidden");
-
-    elements.cart.setAttribute("aria-hidden", "true");
-}
-
-$("#cart-open").addEventListener("click", openCart);
-$("#cart-close").addEventListener("click", closeCart);
-
-elements.overlay.addEventListener("click", () => {
-    closeCart();
-});
-
-document.addEventListener("keydown", event => {
-    if (event.key === "Escape") {
-        closeCart();
-        elements.checkout.classList.add("hidden");
-    }
-});
-
-/* =================================
-   CHECKOUT
-================================= */
-
-function openCheckout() {
-    if (!state.cart.length) {
-        showToast("السلة فارغة");
-        return;
-    }
-
-    elements.checkout.classList.remove("hidden");
-}
-
-$("#checkout-open").addEventListener("click", openCheckout);
-
-$("#checkout-close").addEventListener("click", () => {
-    elements.checkout.classList.add("hidden");
-});
-
-elements.checkout.addEventListener("click", event => {
-    if (event.target === elements.checkout) {
-        elements.checkout.classList.add("hidden");
-    }
-});
-
-elements.checkoutForm.addEventListener("submit", async event => {
-    event.preventDefault();
-
-    const form = new FormData(elements.checkoutForm);
-
-    const order = {
-        customer: {
-            name: form.get("name").trim(),
-            phone: form.get("phone").trim(),
-            address: form.get("address").trim()
-        },
-
-        paymentMethod: form.get("payment"),
-
-        items: getCartProducts().map(product => ({
-            productId: product.id,
-            quantity: product.quantity
-        }))
-    };
-
-    if (!order.customer.name ||
-        !order.customer.phone ||
-        !order.customer.address ||
-        !order.items.length) {
-        showToast("يرجى استكمال بيانات الطلب");
-        return;
-    }
-
-    /*
-       IMPORTANT:
-       Send the order to a trusted backend.
-       The server must revalidate products and prices.
-       Never trust browser-supplied totals.
-    */
-
-    if (order.paymentMethod === "online") {
-        showToast("الدفع الإلكتروني يحتاج ربط بوابة دفع وخادم آمن");
-        return;
-    }
-
-    try {
-        const response = await fetch("/api/orders", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify(order)
-        });
-
-        if (!response.ok) {
-            throw new Error("Order submission failed");
-        }
-
-        showToast("تم إرسال طلبك بنجاح");
-
-        state.cart = [];
-        saveCart();
-        renderCart();
-
-        elements.checkoutForm.reset();
-        elements.checkout.classList.add("hidden");
-        closeCart();
-
-    } catch (error) {
-        console.error(error);
-
-        showToast("تعذر إرسال الطلب. تحقق من اتصال الخادم.");
-    }
-});
-
-/* =================================
-   TOAST
-================================= */
-
-let toastTimer;
-
-function showToast(message) {
-    elements.toast.textContent = message;
-    elements.toast.classList.add("show");
-
-    clearTimeout(toastTimer);
-
-    toastTimer = setTimeout(() => {
-        elements.toast.classList.remove("show");
-    }, 2500);
-}
-
-/* =================================
-   INIT
-================================= */
-
-loadProducts();
-                       
+      
